@@ -1,0 +1,7 @@
+# Runtime C intégré à l'exécutable Windows : aucune DLL Visual C++ requise
+# sur la machine cible (un seul fichier à copier).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
