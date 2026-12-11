@@ -1,0 +1,83 @@
+name: Publication
+
+# Publier une version : git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: target/release/BatteryCheck.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: cargo install cargo-bundle --locked
+      - name: Application universelle (Apple Silicon + Intel)
+        run: |
+          cargo build --release --target x86_64-apple-darwin
+          cargo bundle --release --target aarch64-apple-darwin
+          APP=target/aarch64-apple-darwin/release/bundle/osx/BatteryCheck.app
+          lipo -create \
+            target/aarch64-apple-darwin/release/BatteryCheck \
+            target/x86_64-apple-darwin/release/BatteryCheck \
+            -output "$APP/Contents/MacOS/BatteryCheck"
+          ditto -c -k --keepParent "$APP" BatteryCheck-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: BatteryCheck-macOS.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+      - run: cargo build --release
+      - run: tar -czf BatteryCheck-Linux.tar.gz -C target/release BatteryCheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: BatteryCheck-Linux.tar.gz
+
+  release:
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: BatteryCheck ${{ github.ref_name }}
+          body: |
+            ## Télécharger
+
+            | Système | Fichier |
+            |---|---|
+            | Windows 10 / 11 | **BatteryCheck.exe** : double-cliquez, rien à installer |
+            | macOS 12+ | **BatteryCheck-macOS.zip** : décompressez, puis clic droit → Ouvrir |
+            | Linux | **BatteryCheck-Linux.tar.gz** : décompressez, puis `./BatteryCheck` |
+
+            Aucune connexion internet, aucune donnée collectée.
+          files: |
+            BatteryCheck.exe
+            BatteryCheck-macOS.zip
+            BatteryCheck-Linux.tar.gz
